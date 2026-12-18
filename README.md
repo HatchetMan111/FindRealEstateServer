@@ -170,7 +170,7 @@ Config zurücklegen (000600), `yarn --frozen-lockfile`, `yarn build:frontend`,
 systemd-Restart, Verifikation. Die Datenbank bleibt unangetastet; Migrationen laufen
 beim Start wie bei Upstream vorgesehen.
 
-**Backup:** Snapshot/Backup des CT mit `vzdump 250 --mode snapshot --compress zstd`
+**Backup:** Snapshot/Backup des CT mit `vzdump 200 --mode snapshot --compress zstd`
 oder dem eingebauten Backup unter Administration → Backup. Hinweis aus der
 Upstream-Doku: **Secrets** (Notification-Tokens, Passwörter, MCP-Tokens) liegen im
 Klartext in der DB – Backups entsprechend schützen.
@@ -215,12 +215,12 @@ zeugt keine PostgreSQL-Instanz; die umgestellte `conf/config.json` überlebt ein
 ... --debug
 
 # Service + Logs im CT
-pct exec 250 -- systemctl status fredy
-pct exec 250 -- journalctl -u fredy -n 100
-pct exec 250 -- cat /var/log/fredy-setup.log
+pct exec 200 -- systemctl status fredy
+pct exec 200 -- journalctl -u fredy -n 100
+pct exec 200 -- cat /var/log/fredy-setup.log
 
 # Chromium-Launch-Test manuell (als Dienstuser)
-pct exec 250 -- runuser -u fredy -- env HOME=/var/lib/fredy bash -c \
+pct exec 200 -- runuser -u fredy -- env HOME=/var/lib/fredy bash -c \
   'cd /opt/fredy && node --input-type=module -e "import { launchBrowser, closeBrowser } from \"./lib/services/extractor/puppeteerExtractor.js\"; const b = await launchBrowser(\"https://www.kleinanzeigen.de/\", {}); console.log(await b.version()); await closeBrowser(b);"'
 
 # Update / Status / Deinstall
@@ -231,35 +231,40 @@ pct exec 250 -- runuser -u fredy -- env HOME=/var/lib/fredy bash -c \
 
 ## Live-Test
 
-Getestet am 2026-12-18 auf **ProxSmartHome** (PVE 9.1.1), Debian-13-Template
-(`debian-13-standard_13.6-1_amd64.tar.zst`), unprivilegierter LXC:
+Getestet am 2026-12-18 auf **ProxSmartHome** (PVE 9.1.1) über den **öffentlichen
+Einzeiler aus diesem README** (`HatchetMan111/FindRealEstateServer`, Branch `main`),
+interaktiv mit Enter für alle Defaults – also genau der Endnutzer-Durchlauf:
 
-- **CT 250 `fredy`** auf `10.120.1.19:9998`, 2 vCPU / 2048 MB RAM / 10 GB Disk,
-  Storage automatisch `local` (weil `local-lvm` nur 3 GB frei hatte – die
-  Platzprüfung griff also im Ernstfall). `onboot=1`, `nesting=1,keyctl=1`.
-- **Erstinstallation** (Exit 0): Service `active` + `enabled`, Web-UI HTTP 200 im CT
-  und vom Proxmox-Host, `listings.db` angelegt, `conf/config.json` = `0600
-  fredy:fredy`, Chromium-Funktionstest `chromium-ok Chrome/151.0.7922.108`,
-  externe Testseite im LXC geladen (`title=Example Domain status=200`), JS-Asset
-  der UI HTTP 200. Hinweis: Der Erstlauf dauerte auf dem stark ausgelasteten Host
-  (Load 30–40, hohe I/O-Wait) rund 35 Minuten – apt/yarn/Chromium sind I/O-lastig.
-  Auf einem ruhigen Host ist es deutlich schneller.
-- **Funktionstest:** `POST /api/login` mit `admin/admin` → HTTP 200, Session-User
-  `admin` (`isAdmin: true`), `/api/jobs/provider` → HTTP 200 (Provider-Liste).
-- **Update** (`--update`): holte GitHub-Release `32.2.0`, baute Frontend neu,
-  Config + SQLite-DB + Chromium-Cache blieben erhalten, Login danach HTTP 200.
-  Dabei zwei echte Bugs gefunden und gefixt: `apt purge python3` riss im
-  Debian-Template `ifupdown2`/`apt-listchanges` mit (→ Installer purgt nichts
-  mehr), und root-`git` im fredy-eigenen `/opt/fredy` scheiterte mit „dubious
-  ownership“ (→ `git -c safe.directory=…` pro Aufruf). Yarn-Cache wird nach dem
-  Build geleert (2,7 GB → 8 KB).
-- **Reboot:** `pct reboot 250` → 2 s später wieder `running`, Service `active`,
-  eth0 mit `10.120.1.19/24`, HTTP 200 vom Host, Login HTTP 200, `onboot=1`.
-  (Der Reboot-Test bestätigte auch, dass `ifupdown2` nach dem Repair wieder
-  funktioniert.)
-- **Belegung nach Update/Cleanup:** 3,3 GB von 9,8 GB belegt (6,1 GB frei),
-  `node_modules` 801 MB, Chromium-Cache 472 MB, DB 2,1 MB (frisch).
-- **Mock-Harness:** 198/198 Assertions grün (`bash harness/run.sh`).
+- **CT 200 `fredy`** auf **`http://10.120.1.217:9998`**, Debian 13
+  (`debian-13-standard_13.6-1_amd64.tar.zst`), unprivilegiert, 2 vCPU / 2048 MB RAM /
+  10 GB Disk, `onboot=1`, `nesting=1,keyctl=1`. Storage-Auto-Wahl griff: `local-lvm`
+  (Thin) hatte nur 5 GB frei (< 8 GB nötig) → Warnung + Ausweichen auf `local` (14 GB
+  frei). Root-Passwort wurde automatisch generiert und einmal angezeigt.
+- **Erstinstallation** (Exit 0, ~15 min bei Host-Load ~25): Service `active` +
+  `enabled`, Web-UI HTTP 200 im CT und vom Host, `listings.db` angelegt,
+  `conf/config.json` = `0600 fredy:fredy`, Chromium-Funktionstest
+  `chromium-ok Chrome/151.0.7922.108`. `ifupdown2`, `python3`, `make`, `g++`
+  bleiben installiert (kein `apt purge` mehr).
+- **Funktionstest:** `POST /api/login` mit `admin/admin` → HTTP 200,
+  `/api/jobs/provider` → HTTP 200 mit **37 Providern**, UI `/` → HTTP 200.
+- **`--status`** über den öffentlichen Einzeiler: Service läuft, enabled,
+  Version `32.2.0` (Commit `20b5032`), SQLite, DB 2,1 MB, Cache 472 MB,
+  URL HTTP 200.
+- **`--update`** über den öffentlichen Einzeiler: Exit 0, Release `32.2.0` geholt,
+  Frontend neu gebaut, Chromium-Check ok, Config + SQLite-DB + Chromium-Cache
+  erhalten, Login danach HTTP 200, Yarn-Cache auf 8 KB geleert.
+- **Reboot:** `pct reboot 200` → 2 s später wieder `running`, `uptime` 0 min,
+  Service `active`, gleiche IP, HTTP 200, Login HTTP 200, `onboot=1`.
+- **Belegung nach Update:** im CT 3,1 GB von 9,8 GB belegt (6,2 GB frei);
+  `node_modules` 801 MB, Chromium-Cache 472 MB, DB 2,2 MB, Yarn-Cache 8 KB.
+- **Mock-Harness:** **204/204** Assertions grün (`bash harness/run.sh`),
+  `bash -n` + `shellcheck -S warning` für Host- und In-Container-Script sauber.
+
+Frühere Läufe (vor dem finalen Push) deckten drei echte Bugs auf, die gefixt sind:
+`apt purge python3` riss `ifupdown2`/`apt-listchanges` mit (→ Installer purgt
+nichts mehr), root-`git` im fredy-eigenen `/opt/fredy` scheiterte mit „dubious
+ownership“ (→ `git -c safe.directory=…` pro Aufruf) und `yarn cache clean` brauchte
+`cd /opt/fredy` (sonst EACCES auf `/root/.yarnrc`).
 
 ## Mitwirken / Struktur
 
