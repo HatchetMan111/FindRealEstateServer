@@ -30,7 +30,7 @@ MCP-Server für LLMs und wahlweise SQLite oder PostgreSQL.
 ## Installation (Einzeiler, auf dem Proxmox-Host als root)
 
 ```bash
-bash -c "$(wget --no-cache --no-cookies --header="Cache-Control: no-cache" -qLO - https://raw.githubusercontent.com/HatchetMan111/FredyServer/main/install/fredy.sh)"
+bash -c "$(wget --no-cache --no-cookies --header="Cache-Control: no-cache" -qLO - https://raw.githubusercontent.com/HatchetMan111/FindRealEstateServer/main/install/fredy.sh)"
 ```
 
 Das Script:
@@ -41,11 +41,13 @@ Das Script:
   Der Container-Start wird aktiv verifiziert (`pct create --start` meldet Spawn-Fehler
   nicht über den Exit-Code).
 - **Storage-Auto-Wahl:** Thin-Pools (`lvmthin`, `zfspool`, `btrfs`) zuerst – aber nur,
-  wenn `pvesm status` genug freien Platz für die Disk meldet. Ist ein Thin-Pool fast voll
-  (z. B. `local-lvm` mit < 10 GB frei), weicht der Installer mit deutlicher Warnung auf
+  wenn `pvesm status` genug freien Platz meldet (Faustregel: ~60 % der Disk + 2 GB
+  Puffer, für die 10-GB-Default-Disk also **8 GB frei**). Ist ein Thin-Pool fast voll
+  (z. B. `local-lvm` mit < 8 GB frei), weicht der Installer mit deutlicher Warnung auf
   einen Storage mit genug Platz aus (z. B. `local`). Mit `--storage NAME` überschreibbar.
   So wird verhindert, dass ein fast voller Thin-Pool beim Schreiben die VMs des Hosts
-  mitreißt.
+  mitreißt. Hintergrund: Die 10-GB-Disk ist ein dünn belegtes ext4-Image – Peak beim
+  Build inkl. Yarn-Cache ~6 GB, danach (Cache geleert) ~3,3 GB belegt.
 - installiert **Node.js 24** (≥ 24.5.0, Upstream-Anforderung) aus dem offiziellen
   nodejs.org-Tarball (`latest-v24.x`, SHA-256-geprüft), **Yarn 1.22** (passend zu
   `yarn.lock`) sowie Build-Werkzeuge und **Chromium-Laufzeitbibliotheken + Fonts**
@@ -88,7 +90,7 @@ Am Ende bekommst du die URL:
 | `--id ID` | Container-ID | nächste freie ab 200 |
 | `--hostname NAME` | Container-Hostname | `fredy` |
 | `--storage NAME` | Storage für rootfs | automatisch (Thin-Pool zuerst, mit Platzprüfung) |
-| `--rootfs GB` | Disk-Größe | `10` |
+| `--rootfs GB` | Disk-Größe (min. 8) | `10` |
 | `--cores N` | vCPUs | `2` |
 | `--memory MB` | RAM | `2048` |
 | `--swap MB` | Swap | `1024` |
@@ -149,7 +151,7 @@ Container auf 1 GB RAM; die Scraper starten mehrere Chromium-Prozesse, deshalb s
 
 ```bash
 # Update auf das neueste GitHub-Release (Config, SQLite-DB und Chromium-Cache bleiben erhalten)
-bash -c "$(wget --no-cache --no-cookies --header="Cache-Control: no-cache" -qLO - https://raw.githubusercontent.com/HatchetMan111/FredyServer/main/install/fredy.sh)" --update
+bash -c "$(wget --no-cache --no-cookies --header="Cache-Control: no-cache" -qLO - https://raw.githubusercontent.com/HatchetMan111/FindRealEstateServer/main/install/fredy.sh)" --update
 
 # Auf eine bestimmte Version pinnen
 ... --update --version 32.2.0

@@ -353,6 +353,8 @@ case_arg_validation() {
     assert_rc 1; assert_out "Ungültige RAM-Größe"
     run_installer --rootfs 2 --non-interactive
     assert_rc 1; assert_out "Ungültige Disk-Größe"
+    run_installer --rootfs 6 --non-interactive
+    assert_rc 1; assert_out "Ungültige Disk-Größe"
     run_installer --id abc --non-interactive
     assert_rc 1; assert_out "Ungültige Container-ID"
     run_installer --id 50 --non-interactive
@@ -375,7 +377,7 @@ case_fresh_install() {
     reset_state
     run_installer --non-interactive
     assert_rc 0
-    assert_out "Kein Thin-Pool mit 10 GB freiem Platz (local-lvm (4 GB frei))"
+    assert_out "Kein Thin-Pool mit 8 GB freiem Platz (local-lvm (4 GB frei))"
     assert_out "nutze stattdessen 'local (19 GB frei)'"
     assert_out "Upstream-Release: ${LATEST}"
     assert_out "Template: debian-13-standard_13.6-1_amd64.tar.zst"
@@ -441,6 +443,22 @@ P
     run_installer --non-interactive --storage gibt-es-nicht
     assert_rc 1
     assert_out "Storage 'gibt-es-nicht' existiert nicht"
+}
+
+case_host_storage_scenario() {
+    t "host-storage-scenario"
+    reset_state
+    # Aktueller ProxSmartHome-Zustand: local ~8,7 GB frei (>= 8 GB nötig),
+    # local-lvm (thin) nur ~6,1 GB frei -> local gewinnt, Thin-Pool wird übersprungen
+    cat > "$HS/pvesm.txt" <<'P'
+local            dir      active     71126168        58324896        9142520             82.00
+local-lvm        lvmthin  active     165195776       158786179       6409596             96.12
+P
+    run_installer --non-interactive
+    assert_rc 0
+    assert_out "Kein Thin-Pool mit 8 GB freiem Platz (local-lvm (6 GB frei))"
+    assert_out "nutze stattdessen 'local (8 GB frei)'"
+    assert_fcontains "$HS/pct-create.args" "--rootfs local:10"
 }
 
 case_template_download() {
@@ -710,6 +728,7 @@ case_unknown_option
 case_arg_validation
 case_fresh_install
 case_thin_storage
+case_host_storage_scenario
 case_template_download
 case_arm64_template
 case_existing_ct

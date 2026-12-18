@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # =============================================================================
 #  🏠 Fredy – One-Click-Installer (Proxmox VE)
-#  https://github.com/HatchetMan111/FredyServer
+#  https://github.com/HatchetMan111/FindRealEstateServer
 #
 #  Erstellt einen unprivilegierten LXC-Container und installiert darin
 #  Fredy (https://github.com/orangecoding/fredy): den selbstgehosteten
@@ -19,7 +19,7 @@
 #  nach /var/lib/fredy/.cache vorgeladen und per Launch-Test geprüft.
 #
 #  Installation (auf dem Proxmox-Host als root):
-#    bash -c "$(wget --no-cache --no-cookies --header="Cache-Control: no-cache" -qLO - https://raw.githubusercontent.com/HatchetMan111/FredyServer/main/install/fredy.sh)"
+#    bash -c "$(wget --no-cache --no-cookies --header="Cache-Control: no-cache" -qLO - https://raw.githubusercontent.com/HatchetMan111/FindRealEstateServer/main/install/fredy.sh)"
 #
 #  Mit Optionen (direkt hinter dem schließenden Anführungszeichen):
 #    ... " --id 250 --ip 192.168.1.50/24 --gateway 192.168.1.1 \
@@ -76,7 +76,7 @@ LOG_FILE="/tmp/${APP_SLUG}-installer-$(date +%Y%m%d-%H%M%S).log"
 # Der fertige Einzeiler für Hinweise/Fehlerausgaben – exakt kopierbar (Optionen
 # hinter dem schließenden Anführungszeichen; der Installer erkennt sie via $0-Fallback)
 # shellcheck disable=SC2016  # Absicht: Literal, das zum Ausgeben gedacht ist
-ONE_LINER='bash -c "$(wget --no-cache --no-cookies --header="Cache-Control: no-cache" -qLO - https://raw.githubusercontent.com/HatchetMan111/FredyServer/main/install/fredy.sh)"'
+ONE_LINER='bash -c "$(wget --no-cache --no-cookies --header="Cache-Control: no-cache" -qLO - https://raw.githubusercontent.com/HatchetMan111/FindRealEstateServer/main/install/fredy.sh)"'
 
 # ── Farben & Logging ───────────────────────────────────────────────────────
 RED='\033[0;31m'; GREEN='\033[0;32m'; YELLOW='\033[1;33m'
@@ -311,7 +311,11 @@ select_storage() {
         return 0
     fi
 
-    local need_kib=$(( CT_ROOTFS * 1024 * 1024 ))
+    # Platzbedarf: ~60 % der deklarierten Disk + 2 GB Puffer. Die Disk ist ein
+    # dünn belegtes ext4-Image; der 10-GB-Default belegt real ~6,4 GB (Peak beim
+    # Build inkl. Yarn-Cache ~6 GB, danach ~3,3 GB). 10 GB → 8 GB frei nötig.
+    local need_gb=$(( (CT_ROOTFS * 6 + 9) / 10 + 2 ))
+    local need_kib=$(( need_gb * 1024 * 1024 ))
     local i n t a gb
     local thin_fit="" thin_fit_info="" other_fit="" other_fit_info=""
     local thin_any="" thin_any_info=""
@@ -341,13 +345,13 @@ select_storage() {
     elif [[ -n "$other_fit" ]]; then
         CT_STORAGE="$other_fit"
         if [[ -n "$thin_any" ]]; then
-            warn "Kein Thin-Pool mit ${CT_ROOTFS} GB freiem Platz (${thin_any_info}) – nutze stattdessen '${other_fit_info}'. Mit --storage NAME überschreibbar."
+            warn "Kein Thin-Pool mit ${need_gb} GB freiem Platz (${thin_any_info}) – nutze stattdessen '${other_fit_info}'. Mit --storage NAME überschreibbar."
         else
             warn "Kein Thin-Pool verfügbar – nutze '${other_fit_info}'. Prüfe den freien Platz!"
         fi
     elif [[ -n "$thin_any" ]]; then
         CT_STORAGE="$thin_any"
-        warn "Kein Storage meldet ${CT_ROOTFS} GB frei – nutze Thin-Pool '${thin_any_info}' trotzdem. Bitte freien Platz prüfen (pvesm status)!"
+        warn "Kein Storage meldet ${need_gb} GB frei – nutze Thin-Pool '${thin_any_info}' trotzdem. Bitte freien Platz prüfen (pvesm status)!"
     else
         CT_STORAGE="${names[0]}"
         warn "Kein passender Storage erkannt – Fallback '${CT_STORAGE}'. Bitte freien Platz prüfen!"
@@ -423,8 +427,8 @@ parse_args() {
     done
 
     # Validierung der Zahlen/Ports/Ref (landen direkt in pct/URLs)
-    if ! [[ "$CT_ROOTFS" =~ ^[0-9]+$ ]] || [[ "$CT_ROOTFS" -lt 4 ]]; then
-        die "Ungültige Disk-Größe: '$CT_ROOTFS' GB (>= 4 erwartet; empfohlen 10)"
+    if ! [[ "$CT_ROOTFS" =~ ^[0-9]+$ ]] || [[ "$CT_ROOTFS" -lt 8 ]]; then
+        die "Ungültige Disk-Größe: '$CT_ROOTFS' GB (>= 8 erwartet; empfohlen 10)"
     fi
     if ! [[ "$CT_CORES" =~ ^[0-9]+$ ]] || [[ "$CT_CORES" -lt 1 ]]; then
         die "Ungültige CPU-Anzahl: '$CT_CORES' (>= 1 erwartet)"
@@ -465,7 +469,7 @@ print_help() {
     cat <<'EOF'
 🏠 Fredy – Proxmox-Installer (Immobilien-Finder, orangecoding/fredy)
 
-Installation:   bash -c "$(wget --no-cache --no-cookies --header="Cache-Control: no-cache" -qLO - https://raw.githubusercontent.com/HatchetMan111/FredyServer/main/install/fredy.sh)"
+Installation:   bash -c "$(wget --no-cache --no-cookies --header="Cache-Control: no-cache" -qLO - https://raw.githubusercontent.com/HatchetMan111/FindRealEstateServer/main/install/fredy.sh)"
 
 Optionen (hinter dem schließenden Anführungszeichen anhängen, z. B. ... " --id 250):
   --id ID            Container-ID (Default: nächste freie ab 200)
@@ -549,8 +553,8 @@ prompt_ct_settings() {
     done
     while true; do
         ask_value "Disk in GB" "$CT_ROOTFS" CT_ROOTFS
-        if [[ "$CT_ROOTFS" =~ ^[0-9]+$ ]] && ((CT_ROOTFS >= 4)); then break; fi
-        warn "Disk: Zahl >= 4 GB erwartet."
+        if [[ "$CT_ROOTFS" =~ ^[0-9]+$ ]] && ((CT_ROOTFS >= 8)); then break; fi
+        warn "Disk: Zahl >= 8 GB erwartet."
     done
     if ask_yes_no "Unprivileged Container (empfohlen)?" j; then
         UNPRIV=1
